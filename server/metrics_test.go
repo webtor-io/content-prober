@@ -91,9 +91,9 @@ func TestGRPCServerMetrics(t *testing.T) {
 
 	handledOK := map[string]string{"grpc_service": "ContentProber", "grpc_method": "Probe", "grpc_code": "OK"}
 	handledErr := map[string]string{"grpc_service": "ContentProber", "grpc_method": "Probe", "grpc_code": "Internal"}
-	probedOK := map[string]string{"outcome": outcomeOK, "cache": cacheHit}
-	probedErr := map[string]string{"outcome": outcomeError, "cache": cacheHit}
-	probedMiss := map[string]string{"outcome": outcomeError, "cache": cacheMiss}
+	probedOK := map[string]string{"outcome": outcomeOK, "cache": cacheHit, "class": "torrent"}
+	probedErr := map[string]string{"outcome": outcomeError, "cache": cacheHit, "class": "torrent"}
+	probedMiss := map[string]string{"outcome": outcomeError, "cache": cacheMiss, "class": "torrent"}
 	before := map[*map[string]string]float64{}
 	for _, l := range []*map[string]string{&handledOK, &handledErr} {
 		before[l] = counterValue(t, "grpc_server_handled_total", *l)

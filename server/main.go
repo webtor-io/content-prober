@@ -184,6 +184,7 @@ func getCacheKey(ctx context.Context, req *pb.ProbeRequest) string {
 
 func (s *server) probeRaw(ctx context.Context, sourceURL string, infoHash string, filePath string) (string, error) {
 	cacheKey := buildCacheKey(sourceURL, infoHash, filePath)
+	class := probeClass(infoHash)
 	l := log.WithField("cacheKey", cacheKey).WithField("sourceURL", sourceURL)
 	output, err := s.redis.Get(cacheKey).Result()
 	if err != nil {
@@ -193,8 +194,8 @@ func (s *server) probeRaw(ctx context.Context, sourceURL string, infoHash string
 			cache = cacheError
 		}
 		start := time.Now()
-		output, err = s.probeShared(ctx, cacheKey, sourceURL)
-		observeProbeRun(err, cache, time.Since(start))
+		output, err = s.probeShared(ctx, cacheKey, sourceURL, class)
+		observeProbeRun(err, cache, class, time.Since(start))
 		if err != nil {
 			err = errors.Wrapf(err, "probing failed")
 			l.WithError(err).Warn("Probing failed")
@@ -204,7 +205,7 @@ func (s *server) probeRaw(ctx context.Context, sourceURL string, infoHash string
 	}
 	l.Info("Using cache")
 	cachedFailure := strings.HasPrefix(output, ErrorText)
-	observeCacheHit(cachedFailure)
+	observeCacheHit(cachedFailure, class)
 	if cachedFailure {
 		inErr := strings.TrimPrefix(output, ErrorText)
 		l.Warnf("Got cached error=%v", inErr)
@@ -221,7 +222,7 @@ func (s *server) probeRaw(ctx context.Context, sourceURL string, infoHash string
 // The run outlives the request that started it and stops only when every
 // request waiting for it has gone, so one caller hanging up does not fail
 // the others. The run caches its result itself, once.
-func (s *server) probeShared(ctx context.Context, cacheKey string, sourceURL string) (string, error) {
+func (s *server) probeShared(ctx context.Context, cacheKey string, sourceURL string, class string) (string, error) {
 	s.mu.Lock()
 	r := s.runs[cacheKey]
 	if r == nil {
@@ -234,7 +235,7 @@ func (s *server) probeShared(ctx context.Context, cacheKey string, sourceURL str
 		go func() {
 			defer cancel()
 			r.output, r.err = ffprobe(runCtx, sourceURL)
-			s.cacheRun(cacheKey, r.output, r.err)
+			s.cacheRun(cacheKey, r.output, r.err, class)
 			s.mu.Lock()
 			if s.runs[cacheKey] == r {
 				delete(s.runs, cacheKey)
@@ -260,7 +261,7 @@ func (s *server) probeShared(ctx context.Context, cacheKey string, sourceURL str
 }
 
 // cacheRun stores what one ffprobe run said about the file.
-func (s *server) cacheRun(cacheKey string, output string, err error) {
+func (s *server) cacheRun(cacheKey string, output string, err error, class string) {
 	l := log.WithField("cacheKey", cacheKey)
 	if err != nil {
 		// Only a failure of the file itself is worth remembering. A run
@@ -269,7 +270,7 @@ func (s *server) cacheRun(cacheKey string, output string, err error) {
 		// caller (Watch included) "probing failed" for an hour.
 		if probeOutcome(err) == outcomeError {
 			l.Info("Setting error cache")
-			s.redis.Set(cacheKey, ErrorText+errors.Wrapf(err, "probing failed").Error(), time.Minute*60)
+			s.redis.Set(cacheKey, ErrorText+errors.Wrapf(err, "probing failed").Error(), failureTTL(class))
 		}
 		return
 	}
@@ -498,4 +499,30 @@ func main() {
 	if err != nil {
 		log.WithError(err).Fatal("Failed to serve application")
 	}
+}
+
+// Probe classes. A web link is addressed by a synthetic info-hash starting
+// with linkClassPrefix (copy of links.Prefix in torrent-store: the prober
+// keeps the predicate as a copy, it does not import the module).
+const (
+	linkClassPrefix = "a71016d62482"
+	classTorrent    = "torrent"
+	classLink       = "link"
+)
+
+// probeClass tells a web link from a torrent by its info-hash.
+func probeClass(infoHash string) string {
+	if len(infoHash) == 40 && strings.HasPrefix(infoHash, linkClassPrefix) {
+		return classLink
+	}
+	return classTorrent
+}
+
+// failureTTL is how long a failed probe is remembered. A link's source can
+// recover in seconds, a torrent file's failure rarely does.
+func failureTTL(class string) time.Duration {
+	if class == classLink {
+		return 30 * time.Second
+	}
+	return 60 * time.Minute
 }
