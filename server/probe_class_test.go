@@ -51,10 +51,10 @@ func TestFailureCachedPerClass(t *testing.T) {
 	if got := c.ttl[buildCacheKey(url, linkTestID, "b.mp4")]; got != 30*time.Second {
 		t.Errorf("link failure ttl = %v, want 30s", got)
 	}
-	if _, err := s.probeRaw(ctx, url, torrentID, "Sintel/Sintel.mp4"); err == nil {
+	if _, err := s.probeRaw(ctx, url, torrentID, "Movie/Movie.mp4"); err == nil {
 		t.Fatal("torrent: want error")
 	}
-	if got := c.ttl[buildCacheKey(url, torrentID, "Sintel/Sintel.mp4")]; got != 60*time.Minute {
+	if got := c.ttl[buildCacheKey(url, torrentID, "Movie/Movie.mp4")]; got != 60*time.Minute {
 		t.Errorf("torrent failure ttl = %v, want 60m", got)
 	}
 
