@@ -43,8 +43,8 @@ const (
 var (
 	probesTotal = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "prober_probes_total",
-		Help: "Probes served, by outcome and cache verdict. A cache hit with outcome=error is a cached failure being replayed.",
-	}, []string{"outcome", "cache"})
+		Help: "Probes served, by outcome, cache verdict and class (torrent or link). A cache hit with outcome=error is a cached failure being replayed.",
+	}, []string{"outcome", "cache", "class"})
 
 	// Observed only for cache misses, which wait for ffprobe: a cache hit
 	// takes a millisecond and would swamp the buckets that describe ffprobe.
@@ -65,26 +65,28 @@ func init() {
 	for _, o := range []string{outcomeOK, outcomeTimeout, outcomeCanceled, outcomeError} {
 		probeSeconds.WithLabelValues(o)
 		for _, c := range []string{cacheHit, cacheMiss, cacheError} {
-			probesTotal.WithLabelValues(o, c)
+			for _, k := range []string{classTorrent, classLink} {
+				probesTotal.WithLabelValues(o, c, k)
+			}
 		}
 	}
 }
 
 // observeProbeRun records one cache miss and how long it waited for ffprobe.
-func observeProbeRun(err error, cache string, d time.Duration) {
+func observeProbeRun(err error, cache, class string, d time.Duration) {
 	o := probeOutcome(err)
-	probesTotal.WithLabelValues(o, cache).Inc()
+	probesTotal.WithLabelValues(o, cache, class).Inc()
 	probeSeconds.WithLabelValues(o).Observe(d.Seconds())
 }
 
 // observeCacheHit records a probe answered from the cache; the cached value
 // may be a failure (ErrorText prefix), which counts as outcome=error.
-func observeCacheHit(cachedFailure bool) {
+func observeCacheHit(cachedFailure bool, class string) {
 	o := outcomeOK
 	if cachedFailure {
 		o = outcomeError
 	}
-	probesTotal.WithLabelValues(o, cacheHit).Inc()
+	probesTotal.WithLabelValues(o, cacheHit, class).Inc()
 }
 
 // probeOutcome maps the error ffprobe finished with onto a bounded label.
