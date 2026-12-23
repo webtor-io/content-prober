@@ -106,7 +106,7 @@ func ffprobe(ctx context.Context, url string) (string, error) {
 	// Results are cached for a week, so chapters appear for a file the next
 	// time it is actually probed; the cache is NOT bumped for this -- that
 	// would re-probe every torrent-backed source at once.
-	args := []string{"-show_format", "-show_streams", "-show_chapters", "-print_format", "json", parsedURL.String()}
+	args := []string{"-format_whitelist", inputFormats, "-show_format", "-show_streams", "-show_chapters", "-print_format", "json", parsedURL.String()}
 	cmdText := fmt.Sprintf("%s %s", ffprobe, strings.Join(args[:len(args)-1], " ")+" '"+parsedURL.String()+"'")
 	log.WithField("cmd", cmdText).Info("Running ffprobe command")
 	// The limit is set by a shell that then execs ffprobe in its place, so it
