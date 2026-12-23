@@ -22,7 +22,7 @@ func TestFFprobeRunsUnderMemoryCap(t *testing.T) {
 	}
 	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
 
-	wantArgs := []string{"-show_format", "-show_streams", "-show_chapters", "-print_format", "json", url}
+	wantArgs := []string{"-format_whitelist", inputFormats, "-show_format", "-show_streams", "-show_chapters", "-print_format", "json", url}
 	if got := lines[1:]; strings.Join(got, "\x00") != strings.Join(wantArgs, "\x00") {
 		t.Errorf("ffprobe argv:\n got %q\nwant %q", got, wantArgs)
 	}
